@@ -32,11 +32,11 @@ public class CommentController {
     private CaptchaService captchaService;
 
     @NoTokenRequired
-    @RateLimit
+    @RateLimit(tokens = 5, duration = 60, message = "评论提交过于频繁，请稍后再试")
     @PostMapping
     @Operation(summary = "新增评论")
     public Result<String> addCommentData(@RequestBody @Validated(ValidationGroups.Create.class) CommentFormDTO commentFormDTO) throws Exception {
-        captchaService.check(commentFormDTO.getCaptchaToken());
+        captchaService.check(commentFormDTO.getCaptchaToken(), commentFormDTO.getContent());
         commentFormDTO.setId(null);
         commentService.addCommentData(commentFormDTO);
         return Result.success();

@@ -3,8 +3,8 @@ package liuyuyang.net.web.service.impl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import liuyuyang.net.core.execption.CustomException;
-import liuyuyang.net.core.utils.CommonUtils;
 import liuyuyang.net.core.utils.IpUtils;
+import liuyuyang.net.core.utils.BlackListUtils;
 import liuyuyang.net.model.EnvConfig;
 import liuyuyang.net.web.service.CaptchaService;
 import liuyuyang.net.web.service.EnvConfigService;
@@ -20,21 +20,28 @@ import reactor.netty.http.client.HttpClient;
 
 import jakarta.annotation.Resource;
 import java.time.Duration;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.concurrent.TimeUnit;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 
 @Slf4j
 @Service
 public class CaptchaServiceImpl implements CaptchaService {
-    private static final String VERIFY_URL = "https://api.hcaptcha.com/siteverify";
+    private static final String VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
     private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(5);
 
     private final WebClient webClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final Cache<String, Integer> submissions = Caffeine.newBuilder().expireAfterWrite(10, TimeUnit.MINUTES).maximumSize(10000).build();
+    private final Cache<String, Long> contents = Caffeine.newBuilder().expireAfterWrite(30, TimeUnit.MINUTES).maximumSize(20000).build();
 
     @Resource
     private EnvConfigService envConfigService;
-
     @Resource
-    private CommonUtils commonUtils;
+    private BlackListUtils blackListUtils;
 
     public CaptchaServiceImpl() {
         // 独立建带超时的 WebClient，不影响全局 Bean
@@ -43,11 +50,28 @@ public class CaptchaServiceImpl implements CaptchaService {
     }
 
     @Override
-    public void check(String captchaToken) {
-        // 管理端为最高权限，除登录外的操作一律免人机验证
-        if (commonUtils.isAdmin()) return;
-
+    public void check(String captchaToken, String content) {
+        EnvConfig config = envConfigService.getByName("turnstile_key");
+        if (!isEnabled(config)) return;
+        String ip = currentIp();
+        String normalized = content == null ? "" : content.trim().replaceAll("\\s+", " ").toLowerCase();
+        String ipKey = "ip:" + ip;
+        String contentKey = "content:" + sha256(normalized);
+        boolean repeated = !normalized.isBlank() && contents.getIfPresent(contentKey) != null;
+        Integer count = submissions.getIfPresent(ipKey);
+        boolean frequent = count != null && count >= 2;
+        boolean blacklisted = ip != null && !ip.isBlank() && isSuspiciousIp(ip);
+        if (captchaToken == null || captchaToken.isBlank()) {
+            if (frequent || repeated || blacklisted) {
+                throw new CustomException(428, "为保护站点安全，请完成人机验证后再提交");
+            }
+            submissions.put(ipKey, count == null ? 1 : count + 1);
+            if (!normalized.isBlank()) contents.put(contentKey, System.currentTimeMillis());
+            return;
+        }
         doCheck(captchaToken);
+        submissions.put(ipKey, count == null ? 1 : count + 1);
+        if (!normalized.isBlank()) contents.put(contentKey, System.currentTimeMillis());
     }
 
     @Override
@@ -56,14 +80,14 @@ public class CaptchaServiceImpl implements CaptchaService {
     }
 
     private void doCheck(String captchaToken) {
-        EnvConfig config = envConfigService.getByName("hcaptcha_key");
+        EnvConfig config = envConfigService.getByName("turnstile_key");
         // 开关关闭（或老数据未启用）视为未启用人机验证，直接放行
         if (!isEnabled(config)) return;
 
         String secret = secretOf(config);
         if (secret == null || secret.isBlank()) {
-            log.warn("hCaptcha 已启用但未配置 secret，跳过服务端校验，请在后台补全配置");
-            return;
+            log.error("Turnstile 已启用但未配置 secret，拒绝需要验证的请求");
+            throw new CustomException(503, "人机验证服务配置不完整，请联系管理员");
         }
 
         if (captchaToken == null || captchaToken.isBlank()) {
@@ -121,5 +145,18 @@ public class CaptchaServiceImpl implements CaptchaService {
     private String currentIp() {
         ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
         return attrs != null ? IpUtils.getRealIp(attrs.getRequest()) : "";
+    }
+
+    private boolean isSuspiciousIp(String ip) {
+        return blackListUtils.isBlacklisted(ip)
+                || ip.startsWith("0.") || ip.equalsIgnoreCase("unknown") || ip.contains(",") || ip.length() > 64;
+    }
+
+    private String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException("无法计算内容指纹", e);
+        }
     }
 }

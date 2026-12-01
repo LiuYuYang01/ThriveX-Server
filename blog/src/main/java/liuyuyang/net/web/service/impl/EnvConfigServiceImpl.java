@@ -44,7 +44,7 @@ public class EnvConfigServiceImpl extends ServiceImpl<EnvConfigMapper, EnvConfig
         DEFAULT_CONFIGS.put("local_storage", new String[]{"{\"type\": \"local\", \"domain\": \"\"}", "文件存储方式：type 为 local/qiniu，domain 为本地存储的访问域名"});
         DEFAULT_CONFIGS.put("backup_storage", new String[]{"{\"type\": \"local\", \"bucket_name\": \"\", \"domain\": \"\", \"enabled\": false, \"cron\": \"0 0 3 * * ?\", \"retain_count\": 10}", "数据库备份存储：type 为 local/qiniu，qiniu 需私有桶并复用「七牛云存储」的密钥；enabled/cron 控制定时备份，retain_count 为定时备份保留份数（0 不清理）"});
         DEFAULT_CONFIGS.put("baidu_statis_key", new String[]{"{\"key\": \"\"}", "A 百度统计：在前端获取该配置来激活统计功能"});
-        DEFAULT_CONFIGS.put("hcaptcha_key", new String[]{"{\"key\": \"\", \"secret\": \"\", \"enabled\": false}", "人机验证配置：enabled 为功能开关，key 为站点密钥（公钥），secret 为服务端校验密钥（私钥），开启后登录/评论等接口强制人机验证"});
+        DEFAULT_CONFIGS.put("turnstile_key", new String[]{"{\"key\": \"\", \"secret\": \"\", \"enabled\": false}", "Cloudflare Turnstile 配置：enabled 为功能开关，key 为站点密钥，secret 为服务端校验密钥，开启后登录接口启用验证"});
         DEFAULT_CONFIGS.put("is_system_init", new String[]{"{\"value\": false}", "系统是否初始化"});
     }
 
@@ -59,6 +59,11 @@ public class EnvConfigServiceImpl extends ServiceImpl<EnvConfigMapper, EnvConfig
                 if (existing.containsKey(name)) return;
                 try {
                     String valueJson = config[0];
+                    // 从旧版 hCaptcha 配置平滑迁移到 Turnstile，避免升级后需要重新填写密钥
+                    if ("turnstile_key".equals(name) && existing.containsKey("hcaptcha_key")
+                            && existing.get("hcaptcha_key").getValue() != null) {
+                        valueJson = mapper.writeValueAsString(existing.get("hcaptcha_key").getValue());
+                    }
                     // 老用户（已配置七牛 AK）自动保持七牛存储，避免升级后被切到本地存储
                     if ("local_storage".equals(name) && hasConfiguredQiniu(existing.get("qiniu_storage"))) {
                         valueJson = "{\"type\": \"qiniu\", \"domain\": \"\"}";
@@ -176,16 +181,16 @@ public class EnvConfigServiceImpl extends ServiceImpl<EnvConfigMapper, EnvConfig
         // 白名单式公开：只下发本来就是给前端用的配置（key 类公钥、高德地图密钥）
         Map<String, Object> data = new HashMap<>(3);
         EnvConfig baidu = this.getByName("baidu_statis_key");
-        EnvConfig hcaptcha = this.getByName("hcaptcha_key");
+        EnvConfig turnstile = this.getByName("turnstile_key");
         EnvConfig gaodeMap = this.getByName("gaode_map_key");
         data.put("baidu_statis_key", baidu != null ? baidu.getValue() : null);
-        // hcaptcha 的 secret 是服务端私钥，绝不能下发给前端，这里只暴露站点密钥 key
+        // Turnstile 的 secret 是服务端私钥，绝不能下发给前端，这里只暴露站点密钥 key
         // 开关关闭时不下发，前端据此不渲染验证码组件
-        if (CaptchaServiceImpl.isEnabled(hcaptcha)) {
-            Object sitekey = hcaptcha.getValue().get("key");
-            data.put("hcaptcha_key", Map.of("key", sitekey instanceof String s ? s : ""));
+        if (CaptchaServiceImpl.isEnabled(turnstile)) {
+            Object sitekey = turnstile.getValue().get("key");
+            data.put("turnstile_key", Map.of("key", sitekey instanceof String s ? s : ""));
         } else {
-            data.put("hcaptcha_key", null);
+            data.put("turnstile_key", null);
         }
         data.put("gaode_map_key", gaodeMap != null ? gaodeMap.getValue() : null);
         return data;

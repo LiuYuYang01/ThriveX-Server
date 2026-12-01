@@ -34,12 +34,12 @@ public class LinkController {
     @Resource
     private CaptchaService captchaService;
 
-    @RateLimit
+    @RateLimit(tokens = 2, duration = 300, message = "友链申请过于频繁，请稍后再试")
     @PostMapping
     @NoTokenRequired
     @Operation(summary = "新增网站")
     public Result<String> addLinkData(@RequestBody @Validated(ValidationGroups.Create.class) LinkFormDTO linkFormDTO, @RequestHeader(value = "Authorization", required = false) String token) throws Exception {
-        captchaService.check(linkFormDTO.getCaptchaToken());
+        captchaService.check(linkFormDTO.getCaptchaToken(), linkFormDTO.getDescription());
         linkFormDTO.setId(null);
         linkService.addLinkData(linkFormDTO, token);
         return Result.success();

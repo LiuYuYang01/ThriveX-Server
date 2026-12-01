@@ -35,7 +35,7 @@ public class RecordCommentController {
     @PostMapping
     @Operation(summary = "新增说说评论")
     public Result<String> addRecordCommentData(@RequestBody @Validated(ValidationGroups.Create.class) RecordCommentFormDTO recordCommentFormDTO) throws Exception {
-        captchaService.check(recordCommentFormDTO.getCaptchaToken());
+        captchaService.check(recordCommentFormDTO.getCaptchaToken(), recordCommentFormDTO.getContent());
         recordCommentFormDTO.setId(null);
         recordCommentService.addRecordCommentData(recordCommentFormDTO);
         return Result.success();

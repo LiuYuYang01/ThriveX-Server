@@ -34,11 +34,11 @@ public class WallController {
     private CaptchaService captchaService;
 
     @NoTokenRequired
-    @RateLimit
+    @RateLimit(tokens = 3, duration = 60, message = "留言提交过于频繁，请稍后再试")
     @PostMapping
     @Operation(summary = "新增留言")
     public Result<String> addWallData(@RequestBody @Validated(ValidationGroups.Create.class) WallFormDTO wallFormDTO) throws Exception {
-        captchaService.check(wallFormDTO.getCaptchaToken());
+        captchaService.check(wallFormDTO.getCaptchaToken(), wallFormDTO.getContent());
         wallFormDTO.setId(null);
         wallService.addWallData(wallFormDTO);
         return Result.success();
