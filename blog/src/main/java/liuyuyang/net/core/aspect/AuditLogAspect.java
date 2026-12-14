@@ -138,6 +138,8 @@ public class AuditLogAspect {
         put("swiper", "轮播图管理");
         put("footprint", "足迹管理");
         put("milestone", "里程碑管理");
+        put("equipment_cate", "设备分组管理");
+        put("equipment", "设备管理");
         put("user", "用户管理");
         put("web_config", "系统配置");
         put("page_config", "页面配置");

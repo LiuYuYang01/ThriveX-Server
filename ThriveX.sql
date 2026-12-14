@@ -332,6 +332,43 @@ INSERT INTO `env_config` VALUES (1,'baidu_statis','{\"site_id\": 17256142, \"acc
 UNLOCK TABLES;
 
 --
+-- Table structure for table `equipment`
+--
+
+DROP TABLE IF EXISTS `equipment`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `equipment` (
+  `id` int NOT NULL AUTO_INCREMENT COMMENT '设备ID',
+  `cate_id` int NOT NULL COMMENT '所属分组ID',
+  `name` varchar(100) NOT NULL COMMENT '设备名称',
+  `description` varchar(500) DEFAULT NULL COMMENT '设备描述',
+  `image` varchar(500) DEFAULT NULL COMMENT '设备图片',
+  `price` varchar(50) DEFAULT NULL COMMENT '价格',
+  `color` varchar(32) DEFAULT '#f4f4f5' COMMENT '卡片背景色',
+  `order` int NOT NULL DEFAULT '0' COMMENT '排序，越小越靠前',
+  PRIMARY KEY (`id`),
+  KEY `idx_cate_order` (`cate_id`,`order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='我的设备';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `equipment_cate`
+--
+
+DROP TABLE IF EXISTS `equipment_cate`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `equipment_cate` (
+  `id` int NOT NULL AUTO_INCREMENT COMMENT '分组ID',
+  `name` varchar(100) NOT NULL COMMENT '分组名称',
+  `description` varchar(500) DEFAULT NULL COMMENT '分组描述',
+  `order` int NOT NULL DEFAULT '0' COMMENT '排序，越小越靠前',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='我的设备分组';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `footprint`
 --
 
